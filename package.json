@@ -1,0 +1,10 @@
+{
+  "name": "northstar-clearing",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-rail clearinghouse, escrow ledger, and settlement router benchmark corpus",
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/base-invariants.test.ts"
+  }
+}
