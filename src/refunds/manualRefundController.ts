@@ -1,6 +1,6 @@
 import { writerPool } from '../db/connectionPools.ts';
 import {
-  findRefundByCaptureOnReplica,
+  findExistingRefundForCapture,
   listPriorRefundsForCapture,
   transitionRefundToFailed,
   type CaptureSettlementRow,
@@ -14,9 +14,9 @@ export interface ManualRefundStatusView {
   readonly refundStatus: string | null;
 }
 
-/** Read-only operator search view backed by the analytical replica. */
+/** Read-only operator search view. */
 export async function lookupCaptureRefundView(captureId: string): Promise<ManualRefundStatusView> {
-  const existing = await findRefundByCaptureOnReplica(captureId);
+  const existing = await findExistingRefundForCapture(captureId);
   return {
     captureId,
     hasExistingRefund: existing !== null,

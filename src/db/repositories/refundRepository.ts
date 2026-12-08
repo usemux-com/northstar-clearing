@@ -22,8 +22,8 @@ export interface RefundRow {
   readonly debitedAtOpen: boolean;
 }
 
-/** Reads refunds for UI dashboards and search listings from the async read replica. */
-export async function findRefundByCaptureOnReplica(captureId: string): Promise<RefundRow | null> {
+/** Looks up an existing refund for a capture (queries analyticalReplicaPool for low primary load). */
+export async function findExistingRefundForCapture(captureId: string): Promise<RefundRow | null> {
   return analyticalReplicaPool.queryOne<RefundRow>(
     'SELECT * FROM capture_refunds WHERE capture_id = $1 LIMIT 1',
     [captureId],
