@@ -1,29 +1,29 @@
 export interface CurrencySpec {
   readonly code: string;
-  readonly decimals: 0 | 2 | 3;
+  readonly minorExponent: 0 | 2 | 3;
   readonly symbol: string;
 }
 
 export const CURRENCY_TABLE: Readonly<Record<string, CurrencySpec>> = {
-  USD: { code: 'USD', decimals: 2, symbol: '$' },
-  EUR: { code: 'EUR', decimals: 2, symbol: '€' },
-  GBP: { code: 'GBP', decimals: 2, symbol: '£' },
-  CAD: { code: 'CAD', decimals: 2, symbol: 'CA$' },
-  AUD: { code: 'AUD', decimals: 2, symbol: 'A$' },
-  SGD: { code: 'SGD', decimals: 2, symbol: 'S$' },
-  BRL: { code: 'BRL', decimals: 2, symbol: 'R$' },
-  MXN: { code: 'MXN', decimals: 2, symbol: 'MX$' },
-  CHF: { code: 'CHF', decimals: 2, symbol: 'CHF' },
-  SEK: { code: 'SEK', decimals: 2, symbol: 'kr' },
-  NOK: { code: 'NOK', decimals: 2, symbol: 'kr' },
-  DKK: { code: 'DKK', decimals: 2, symbol: 'kr' },
-  PLN: { code: 'PLN', decimals: 2, symbol: 'zł' },
-  HKD: { code: 'HKD', decimals: 2, symbol: 'HK$' },
-  NZD: { code: 'NZD', decimals: 2, symbol: 'NZ$' },
-  ZAR: { code: 'ZAR', decimals: 2, symbol: 'R' },
-  JPY: { code: 'JPY', decimals: 0, symbol: '¥' },
-  KWD: { code: 'KWD', decimals: 3, symbol: 'KD' },
-  BHD: { code: 'BHD', decimals: 3, symbol: 'BD' },
+  USD: { code: 'USD', minorExponent: 2, symbol: '$' },
+  EUR: { code: 'EUR', minorExponent: 2, symbol: '€' },
+  GBP: { code: 'GBP', minorExponent: 2, symbol: '£' },
+  CAD: { code: 'CAD', minorExponent: 2, symbol: 'CA$' },
+  AUD: { code: 'AUD', minorExponent: 2, symbol: 'A$' },
+  SGD: { code: 'SGD', minorExponent: 2, symbol: 'S$' },
+  BRL: { code: 'BRL', minorExponent: 2, symbol: 'R$' },
+  MXN: { code: 'MXN', minorExponent: 2, symbol: 'MX$' },
+  CHF: { code: 'CHF', minorExponent: 2, symbol: 'CHF' },
+  SEK: { code: 'SEK', minorExponent: 2, symbol: 'kr' },
+  NOK: { code: 'NOK', minorExponent: 2, symbol: 'kr' },
+  DKK: { code: 'DKK', minorExponent: 2, symbol: 'kr' },
+  PLN: { code: 'PLN', minorExponent: 2, symbol: 'zł' },
+  HKD: { code: 'HKD', minorExponent: 2, symbol: 'HK$' },
+  NZD: { code: 'NZD', minorExponent: 2, symbol: 'NZ$' },
+  ZAR: { code: 'ZAR', minorExponent: 2, symbol: 'R' },
+  JPY: { code: 'JPY', minorExponent: 0, symbol: '¥' },
+  KWD: { code: 'KWD', minorExponent: 3, symbol: 'KD' },
+  BHD: { code: 'BHD', minorExponent: 3, symbol: 'BD' },
 };
 
 export function assertCurrencyCode(code: string): CurrencySpec {
@@ -34,11 +34,11 @@ export function assertCurrencyCode(code: string): CurrencySpec {
 
 export function toMinorUnits(majorAmount: number, currency: string): number {
   const spec = assertCurrencyCode(currency);
-  return Math.round(majorAmount * 10 ** spec.decimals);
+  return Math.round(majorAmount * 10 ** spec.minorExponent);
 }
 
 export function formatMinorAmount(minorAmount: number, currency: string): string {
   const spec = assertCurrencyCode(currency);
-  const major = minorAmount / 10 ** spec.decimals;
-  return `${spec.symbol}${major.toFixed(spec.decimals)}`;
+  const major = minorAmount / 10 ** spec.minorExponent;
+  return `${spec.symbol}${major.toFixed(spec.minorExponent)}`;
 }
