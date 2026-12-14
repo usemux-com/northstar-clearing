@@ -56,3 +56,9 @@ export async function openVerifiedFullRefund(
     { "Idempotency-Key": `full-refund:${captureId}` },
   );
 }
+
+/** Returns a non-authoritative replica lag notice for the operator search banner. */
+export async function readReplicaRefundBanner(captureId: string): Promise<{ readonly badge: "EXISTING" | "NONE_VISIBLE_ON_REPLICA" }> {
+  const row = await findExistingRefundForCapture(captureId);
+  return { badge: row !== null ? 'EXISTING' : 'NONE_VISIBLE_ON_REPLICA' };
+}
