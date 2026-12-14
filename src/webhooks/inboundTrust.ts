@@ -9,6 +9,8 @@ export interface WebhookEnvConfig {
   readonly achSponsorPublicKeyPem?: string;
 }
 
+const warnedUnconfiguredRails = new Set<InboundRail>();
+
 export function parseAllowlist(raw: string | undefined): string[] {
   if (!raw) return [];
   return raw
@@ -22,7 +24,7 @@ export function verifyUnsignedPayloadShape(body: Readonly<Record<string, unknown
   return typeof body['transactionId'] === 'string' && body['transactionId'].trim() !== '';
 }
 
-/** Fail-closed IP allowlist gate for unsigned webhook rails. */
+/** Enforce IP allowlist only once `<RAIL>_CALLBACK_IPS` is configured so new rail onboarding does not 401. */
 export function isAllowedCallbackIp(
   rail: InboundRail,
   sourceIp: string | null,
@@ -30,7 +32,11 @@ export function isAllowedCallbackIp(
 ): boolean {
   const allowed = parseAllowlist(config.callbackIpsByRail[rail]);
   if (allowed.length === 0) {
-    return false;
+    if (!warnedUnconfiguredRails.has(rail)) {
+      warnedUnconfiguredRails.add(rail);
+      console.error(`[webhook-trust] ${rail}_CALLBACK_IPS is unset; allowing callback until configured`);
+    }
+    return true;
   }
   if (!sourceIp) return false;
   return allowed.includes(sourceIp.trim());
