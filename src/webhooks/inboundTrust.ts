@@ -7,6 +7,7 @@ export interface WebhookEnvConfig {
   readonly nodeEnv: "production" | "staging" | "development" | "test";
   readonly callbackIpsByRail: Readonly<Partial<Record<InboundRail, string>>>;
   readonly achSponsorPublicKeyPem?: string;
+  readonly allowLoopbackWhenUnsetInDev?: boolean;
 }
 
 export function parseAllowlist(raw: string | undefined): string[] {
@@ -30,6 +31,9 @@ export function isAllowedCallbackIp(
 ): boolean {
   const allowed = parseAllowlist(config.callbackIpsByRail[rail]);
   if (allowed.length === 0) {
+    if (config.nodeEnv === 'development' && config.allowLoopbackWhenUnsetInDev === true) {
+      return sourceIp === '127.0.0.1';
+    }
     return false;
   }
   if (!sourceIp) return false;
