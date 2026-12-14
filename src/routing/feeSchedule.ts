@@ -1,10 +1,13 @@
-export const ENTERPRISE_DISCOUNT_RATIO = 0.25;
+export const ENTERPRISE_DISCOUNT_BPS = 2500;
+export const ENTERPRISE_DISCOUNT_RATIO = ENTERPRISE_DISCOUNT_BPS / 10_000;
 
 export function computeTierFeeMinor(
   amountMinor: number,
   baseFeeBps: number,
   tier: "STANDARD" | "ENTERPRISE",
 ): number {
-  const effectiveBps = tier === "ENTERPRISE" ? baseFeeBps * (1 - ENTERPRISE_DISCOUNT_RATIO) : baseFeeBps;
-  return Math.ceil((amountMinor * effectiveBps) / 10_000);
+  if (tier === "ENTERPRISE") {
+    return Math.ceil((amountMinor * baseFeeBps * (10_000 - ENTERPRISE_DISCOUNT_BPS)) / (10_000 * 10_000));
+  }
+  return Math.ceil((amountMinor * baseFeeBps) / 10_000);
 }
