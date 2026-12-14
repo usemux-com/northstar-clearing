@@ -56,3 +56,38 @@ export async function openVerifiedFullRefund(
     { "Idempotency-Key": `full-refund:${captureId}` },
   );
 }
+
+export interface OpenManualPendingRefundInput {
+  readonly captureId: string;
+  readonly reason: "MISPAYMENT" | "FRAUD" | "UNSPECIFIED";
+  readonly operatorNote: string;
+}
+
+/**
+ * Opens a manual PENDING refund without debiting the merchant upfront so ops can
+ * attach beneficiary return details first and trigger payout later.
+ */
+export async function openManualPendingRefund(
+  gateway: RefundGatewayClient,
+  input: OpenManualPendingRefundInput,
+): Promise<{ readonly ok: boolean; readonly message: string; readonly refundId: string | null }> {
+  const existing = await findExistingRefundForCapture(input.captureId);
+  if (existing !== null) {
+    return {
+      ok: false,
+      refundId: existing.id,
+      message: `A refund (${existing.id}) already exists for capture ${input.captureId}.`,
+    };
+  }
+  const res = await gateway.request('/internal/refunds/open-pending-undebited', {
+    captureId: input.captureId,
+    reason: input.reason,
+    operatorNote: input.operatorNote,
+    status: 'PENDING',
+    debitedAtOpen: false,
+  });
+  if (!res.ok) {
+    return { ok: false, refundId: null, message: res.message };
+  }
+  return { ok: true, refundId: res.refundId, message: "Pending refund opened." };
+}
