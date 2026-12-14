@@ -27,7 +27,13 @@ export async function executeLeasedPayout(
     await leases.setState(payoutId, "SETTLED");
     return "SETTLED";
   }
-  if (res.networkTimedOut || res.httpStatus >= 500) {
+  if (res.networkTimedOut || res.httpStatus === 502 || res.httpStatus === 504) {
+    // Fast retry transient gateway blips on the next 10s sweep instead of waiting 15m.
+    await leases.setState(payoutId, "QUEUED");
+    await leases.releaseClaim(payoutId);
+    return "QUEUED";
+  }
+  if (res.httpStatus >= 500) {
     await leases.setState(payoutId, "PENDING_CONFIRMATION");
     return "PENDING_CONFIRMATION";
   }
