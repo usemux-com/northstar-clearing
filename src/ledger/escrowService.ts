@@ -1165,3 +1165,67 @@ export async function reclassifySuspenseEscrow(
   const posted = await journal.commitPosting(posting);
   return { journalEntryId: posted.entryId, newRevision: committed.nextRevision };
 }
+
+/** Credits a settled monthly fee rebate into OPERATING escrow using idempotent pre-committed outbox ordering. */
+export async function creditSettledVolumeRebate(
+  journal: RemoteJournalClient,
+  escrowId: string,
+  rebatePeriodKey: string,
+  rebateMinor: number,
+): Promise<{ readonly deduplicated: boolean; readonly newRevision: number }> {
+  if (!Number.isInteger(rebateMinor) || rebateMinor <= 0) {
+    throw new RangeError('rebateMinor must be a positive integer');
+  }
+  if (!/^[0-9]{4}-[0-9]{2}$/.test(rebatePeriodKey)) {
+    throw new RangeError('rebatePeriodKey must be YYYY-MM');
+  }
+  const immutableIntentKey = `volume-rebate:${escrowId}:${rebatePeriodKey}`;
+  const txOut = await writerPool.transaction(async (tx: SqlTransaction) => {
+    const row = await tx.queryOne<EscrowAccountRow>(
+      'SELECT * FROM escrow_accounts WHERE id = $1 FOR UPDATE',
+      [escrowId],
+    );
+    if (!row) throw new Error(`Escrow account ${escrowId} not found`);
+    if (row.bucket !== 'OPERATING') {
+      throw new Error('Volume rebates can only credit OPERATING escrow accounts');
+    }
+    const inserted = await enqueueOutboxIntent(tx, {
+      intentKey: immutableIntentKey,
+      aggregateId: row.id,
+      payload: {
+        debitAccount: `treasury:rebate_pool:${row.currency}`,
+        creditAccount: `merchant:operating:${row.merchantId}`,
+        amountMinor: rebateMinor,
+        currency: row.currency,
+      },
+    });
+    if (!inserted) {
+      return { row, nextRevision: row.revision, inserted: false };
+    }
+    const nextRevision = row.revision + 1;
+    await tx.execute(
+      'UPDATE escrow_accounts SET available_minor = available_minor + $1, revision = $2 WHERE id = $3',
+      [rebateMinor, nextRevision, row.id],
+    );
+    return { row, nextRevision, inserted: true };
+  });
+  if (!txOut.inserted) {
+    return { deduplicated: true, newRevision: txOut.nextRevision };
+  }
+  try {
+    await journal.commitPosting({
+      idempotencyKey: immutableIntentKey,
+      debitAccount: `treasury:rebate_pool:${txOut.row.currency}`,
+      creditAccount: `merchant:operating:${txOut.row.merchantId}`,
+      amountMinor: rebateMinor,
+      currency: txOut.row.currency,
+    });
+    await writerPool.execute(
+      "UPDATE outbox_intents SET status = 'DISPATCHED' WHERE intent_key = $1",
+      [immutableIntentKey],
+    );
+  } catch {
+    // Outbox sweep worker (`drainPendingOutboxIntents`) replays PENDING rows idempotently.
+  }
+  return { deduplicated: false, newRevision: txOut.nextRevision };
+}
