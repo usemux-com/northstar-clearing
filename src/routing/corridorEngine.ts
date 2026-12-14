@@ -1214,3 +1214,26 @@ export function selectActiveCorridor(
   });
   return ranked[0] ?? null;
 }
+
+export interface CorridorDiagnosticEntry {
+  readonly corridorId: string;
+  readonly eligible: boolean;
+  readonly dropReason: "NONE" | "UNHEALTHY" | "AMOUNT_OVER_MAX_TICKET";
+}
+
+/** Operator diagnostics mirror explaining why each candidate corridor was accepted or dropped. */
+export function explainCorridorSelection(
+  catalog: readonly CorridorCandidate[],
+  req: CorridorRouteRequest,
+): CorridorDiagnosticEntry[] {
+  const candidates = gatherCandidateCorridors(catalog, req);
+  return candidates.map((entry) => {
+    if (!entry.healthy) {
+      return { corridorId: entry.id, eligible: false, dropReason: 'UNHEALTHY' };
+    }
+    if (req.amountMinor > entry.maxTicketMinor) {
+      return { corridorId: entry.id, eligible: false, dropReason: 'AMOUNT_OVER_MAX_TICKET' };
+    }
+    return { corridorId: entry.id, eligible: true, dropReason: 'NONE' };
+  });
+}
