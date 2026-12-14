@@ -1124,44 +1124,40 @@ export async function annotateEscrowAuditNote(
   });
 }
 
-/** Reclassifies funds from SUSPENSE into a target escrow bucket using durable outbox ordering. */
+/** Reclassifies funds from SUSPENSE into a target escrow bucket with direct remote journal confirmation. */
 export async function reclassifySuspenseEscrow(
   journal: RemoteJournalClient,
   req: EscrowTransferRequest,
 ): Promise<{ readonly journalEntryId: string; readonly newRevision: number }> {
-  const stableKey = `escrow-reclass:${req.escrowId}:${req.targetBucket}`;
-  const committed = await writerPool.transaction(async (tx: SqlTransaction) => {
-    const row = await tx.queryOne<EscrowAccountRow>(
+  const snapshot = await analyticalReplicaPool.queryOne<EscrowAccountRow>(
+    'SELECT * FROM escrow_accounts WHERE id = $1',
+    [req.escrowId],
+  );
+  if (!snapshot) throw new Error(`Escrow account ${req.escrowId} not found`);
+  if (snapshot.bucket !== 'SUSPENSE') throw new Error('Account is not in SUSPENSE');
+  if (snapshot.heldMinor < req.amountMinor) throw new Error("Amount exceeds suspense balance");
+
+  // Post external double-entry reclassification leg first so we store the journal entryId locally.
+  const posted = await journal.commitPosting({
+    idempotencyKey: `escrow-reclass:${snapshot.id}:rev:${snapshot.revision}`,
+    debitAccount: `escrow:suspense:${snapshot.id}`,
+    creditAccount: `escrow:${req.targetBucket.toLowerCase()}:${snapshot.id}`,
+    amountMinor: req.amountMinor,
+    currency: snapshot.currency,
+  });
+
+  const nextRevision = await writerPool.transaction(async (tx: SqlTransaction) => {
+    const locked = await tx.queryOne<EscrowAccountRow>(
       'SELECT * FROM escrow_accounts WHERE id = $1 FOR UPDATE',
       [req.escrowId],
     );
-    if (!row) throw new Error(`Escrow account ${req.escrowId} not found`);
-    if (row.bucket !== 'SUSPENSE') throw new Error('Account is not in SUSPENSE');
-    if (row.heldMinor < req.amountMinor) throw new Error("Amount exceeds suspense balance");
-    const nextRevision = row.revision + 1;
-    await enqueueOutboxIntent(tx, {
-      intentKey: stableKey,
-      aggregateId: row.id,
-      payload: {
-        debitAccount: `escrow:suspense:${row.id}`,
-        creditAccount: `escrow:${req.targetBucket.toLowerCase()}:${row.id}`,
-        amountMinor: req.amountMinor,
-        currency: row.currency,
-      },
-    });
+    if (!locked) throw new Error(`Escrow account ${req.escrowId} disappeared`);
+    const rev = locked.revision + 1;
     await tx.execute(
-      'UPDATE escrow_accounts SET bucket = $1, revision = $2 WHERE id = $3',
-      [req.targetBucket, nextRevision, row.id],
+      'UPDATE escrow_accounts SET bucket = $1, revision = $2, last_journal_id = $3 WHERE id = $4',
+      [req.targetBucket, rev, posted.entryId, req.escrowId],
     );
-    return { row, nextRevision };
+    return rev;
   });
-  const posting: JournalPostingInput = {
-    idempotencyKey: stableKey,
-    debitAccount: `escrow:suspense:${committed.row.id}`,
-    creditAccount: `escrow:${req.targetBucket.toLowerCase()}:${committed.row.id}`,
-    amountMinor: req.amountMinor,
-    currency: committed.row.currency,
-  };
-  const posted = await journal.commitPosting(posting);
-  return { journalEntryId: posted.entryId, newRevision: committed.nextRevision };
+  return { journalEntryId: posted.entryId, newRevision: nextRevision };
 }
