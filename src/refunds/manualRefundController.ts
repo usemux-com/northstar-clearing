@@ -56,3 +56,30 @@ export async function openVerifiedFullRefund(
     { "Idempotency-Key": `full-refund:${captureId}` },
   );
 }
+
+/** Operator partial fee-waived refund with custom override amount. */
+export async function openOperatorOverrideRefund(
+  gateway: RefundGatewayClient,
+  captureId: string,
+  overrideAmountMinor: number,
+  reason: string,
+) {
+  if (!Number.isInteger(overrideAmountMinor) || overrideAmountMinor <= 0) {
+    return { ok: false as const, error: 'override_amount_must_be_positive_integer' };
+  }
+  const locked = await writerPool.transaction(async (tx) => {
+    const capture = await tx.queryOne<CaptureSettlementRow>(
+      'SELECT * FROM captures WHERE id = $1 FOR UPDATE',
+      [captureId],
+    );
+    if (!capture) return { ok: false as const, error: 'capture_not_found' };
+    if (capture.status !== 'CAPTURED') return { ok: false as const, error: 'capture_not_settled' };
+    return { ok: true as const, capture };
+  });
+  if (!locked.ok) return locked;
+  return gateway.request(
+    '/internal/refunds/open-debited',
+    { captureId, amountMinor: overrideAmountMinor, reason, debitedAtOpen: true },
+    { "Idempotency-Key": `override-refund:${captureId}:${overrideAmountMinor}` },
+  );
+}
